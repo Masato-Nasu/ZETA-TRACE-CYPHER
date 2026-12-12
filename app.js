@@ -12,6 +12,12 @@ const DEFAULT_ITERATIONS_V4 = 320000;
 const TAG_BYTES = 16;
 const MAX_MESSAGE_BYTES = 6000;
 const DECODER_DISTANCE_LIMIT = 130;
+const MAX_KDF_ITERATIONS = 1000000;
+function validateIterations(value) {
+  if(!Number.isSafeInteger(value)||value<1||value>MAX_KDF_ITERATIONS)throw new Error('鍵導出の反復回数が範囲外です。');
+  return value;
+}
+
 
 const CELL_SIZE = 28;
 const ROW_GAP = 4;
@@ -105,6 +111,7 @@ async function sha256(bytes) {
 }
 
 async function deriveSeed(password, salt, iterations) {
+  iterations=validateIterations(iterations);
   const material = await crypto.subtle.importKey('raw', utf8Bytes(password), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, material, 256);
   return new Uint8Array(bits);
@@ -228,8 +235,10 @@ function parseCarrierBytes(bytes) {
   const version = bytes[4];
   if (version !== CARRIER_VERSION_V1 && version !== CARRIER_VERSION_V2) throw new Error('未対応のPNGバージョンです。');
   const iterations = readUint32(bytes, 6);
+  if(iterations!==0)validateIterations(iterations);
   const salt = bytes.slice(10, 26);
   const dataLength = readUint32(bytes, 26);
+  if(dataLength>MAX_MESSAGE_BYTES+16+TAG_BYTES)throw new Error('PNG内のデータが上限を超えています。');
   const end = 30 + dataLength;
   const crcPos = end;
   if (bytes.length < crcPos + 4) throw new Error('PNG内のデータが途中で切れています。');
